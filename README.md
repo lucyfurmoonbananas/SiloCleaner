@@ -1,0 +1,68 @@
+# Silo Cleaner
+
+A free Windows cleanup tool with simple tabs, like a lighter CCleaner. Made by Silo Grok Bot.
+
+It can clear junk files, clean leftover registry entries, manage startup programs, put apps to sleep, check for app updates, show driver versions, uninstall programs, and look at disk use and duplicate files.
+
+## Use at your own risk, back up first
+
+Silo Cleaner can delete files and change the Windows registry. That can free space and tidy a PC, but a bad click or a surprise on your machine can also cause trouble.
+
+Before you clean or fix anything:
+
+- Back up anything you care about.
+- For registry fixes, the tool saves a backup first (see below), but you should still know how to restore it.
+- Close apps you are about to clean (for example, close a browser before cleaning its cache).
+- There is no warranty. You use this at your own risk.
+
+## Requirements
+
+- Windows 10 or Windows 11
+- PowerShell 5.1 (this is already included with Windows)
+
+## How to run
+
+1. Unzip the download into its own folder.
+2. Double-click `Silo Cleaner.bat`.
+3. Windows will ask once whether to let it run as administrator. Choose Yes so every cleanup option can work. If you say No, some items marked "needs admin" will be skipped.
+
+The `.bat` file starts PowerShell with `-ExecutionPolicy Bypass`. That is normal for a tool like this: it only lets this script run, and does not permanently change your PC's PowerShell policy. Windows often blocks downloaded scripts until you do this.
+
+You can also run `SiloCleaner.ps1` directly in PowerShell if you prefer.
+
+## What each tab does
+
+- **Health Check** — Looks at junk files, startup programs, and app updates. "Fix safe items" only cleans temp files, old Windows Update downloads, and crash reports. It does not touch browsers, cookies, game caches, or the Recycle Bin.
+- **Custom Clean** — Tick what you want gone, press Scan to see sizes, then Clean. Privacy items (cookies, history, recent files, clipboard) start unticked. Cleaning cookies logs you out of websites. An open browser is skipped.
+- **Registry** — Looks only for leftovers that point to programs that are already gone (old uninstall entries, startup entries, and old name or compatibility caches). Nothing is ticked until you tick it.
+- **Startup** — Programs that start with Windows. You can turn ones off; this is reversible and does not delete them.
+- **Sleep** — Sleep freezes an app so it uses no CPU until you wake it. Eco uses Windows Efficiency mode (the app keeps running at low priority). Stop closes the app. System and security programs are never listed.
+- **Software Updater** — Checks for app updates with Windows' built-in winget. Steam games are left out; Steam updates those itself.
+- **Drivers** — Look-only. Shows driver versions. Silo Cleaner never installs drivers. You can open the vendor's app or Windows Update and install from there.
+- **Tools**
+  - **Uninstaller** — Lists installed programs and opens the program's own uninstaller after you confirm.
+  - **Disk Analyzer** — Shows what is using space. Read-only; nothing is deleted here.
+  - **Duplicate Finder** — Finds exact file copies. Deleting sends files to the Recycle Bin, and at least one copy in each set always stays.
+- **Schedule** — Optional automatic cleanup of safe junk only (temp files, old Windows Update downloads, crash reports). The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
+
+## Registry backups and how to restore them
+
+Before the Registry tab removes anything, each key is saved as a `.reg` backup here:
+
+`%LOCALAPPDATA%\SiloCleaner\RegistryBackups`
+
+To undo a change, open that folder and double-click the `.reg` file for the backup you want. Windows will ask before adding the key back. In the app, you can also use **Open backups folder** or **Restore backup...**.
+
+## Driver checks are tuned for AMD GPUs
+
+The Drivers tab is written around AMD PCs. It lists graphics drivers plus AMD chipset drivers, and the button opens AMD Software: Adrenalin Edition (or AMD's driver download page if that app is not installed). NVIDIA or Intel driver tools are not offered.
+
+The optional "Game shader caches" cleanup also targets AMD cache folders (plus the shared Direct3D shader cache). NVIDIA or Intel shader caches are not listed.
+
+## Windows may warn you because the script is unsigned
+
+Windows SmartScreen and some antivirus apps may warn about this download. That is common for an unsigned PowerShell script from the internet. It does not automatically mean the file is unsafe, but you should only run a copy you trust. A paid code-signing certificate would reduce those warnings; this free release does not include one.
+
+## License
+
+Silo Cleaner is free software under the MIT License. See `LICENSE`.
