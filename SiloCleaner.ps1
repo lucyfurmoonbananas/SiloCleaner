@@ -2,8 +2,9 @@
 # Made by Silo Grok Bot
 #   Normal use : double-click "Silo Cleaner.bat"
 #   -Auto      : silent safe-junk clean (used by the scheduled task, no window)
+#   -EmptyBin  : with -Auto, also empties the Recycle Bin (only if the user ticked it on the Schedule tab)
 #   -TestScan  : read-only self test, prints numbers and builds (but never shows) the window
-param([switch]$Auto, [switch]$TestScan)
+param([switch]$Auto, [switch]$EmptyBin, [switch]$TestScan)
 
 $ErrorActionPreference = 'Continue'
 $L = $env:LOCALAPPDATA
@@ -220,6 +221,15 @@ function Publish-TaskScript {
   if (Test-Path -LiteralPath $TaskScript) { Set-SiloTaskAcl $TaskScript }
 }
 
+function Get-TaskArg([bool]$bin) {
+  $a = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $TaskScript + '" -Auto'
+  if ($bin) { $a += ' -EmptyBin' }
+  $a
+}
+function Test-TaskEmptiesBin($t) {
+  try { return ([string]$t.Actions[0].Arguments) -match '(^|\s)-EmptyBin(\s|$)' } catch { return $false }
+}
+
 function Get-AutoTask { try { Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop } catch { $null } }
 
 function Sync-ScheduledCopy {
@@ -241,7 +251,7 @@ function Sync-ScheduledCopy {
   }
   $argNow = ''
   try { $argNow = [string]$t.Actions[0].Arguments } catch { }
-  $want = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $TaskScript + '" -Auto'
+  $want = Get-TaskArg (Test-TaskEmptiesBin $t)
   if ($argNow -ne $want) {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $want
     Set-ScheduledTask -TaskName $TaskName -Action $action | Out-Null
@@ -249,9 +259,9 @@ function Sync-ScheduledCopy {
   }
 }
 
-function Register-AutoTask([string]$freq, [datetime]$at) {
+function Register-AutoTask([string]$freq, [datetime]$at, [bool]$bin = $false) {
   Publish-TaskScript
-  $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $TaskScript + '" -Auto'
+  $arg = Get-TaskArg $bin
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
   if ($freq -eq 'Weekly') { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At $at }
   else { $trigger = New-ScheduledTaskTrigger -Daily -At $at }
@@ -272,7 +282,9 @@ if ($Auto) {
       Set-Content -LiteralPath $AutoLog -Value $keep
     }
     Say ('--- Auto clean started (admin: {0}) ---' -f $isAdmin)
-    $freed = Invoke-Clean $safeCats
+    $list = @($safeCats)
+    if ($EmptyBin) { $list += @($cats | Where-Object { $_.Special -eq 'recycle' }) }
+    $freed = Invoke-Clean $list
     Say ('--- Auto clean finished. Freed about {0}. ---' -f (Fmt $freed))
   } catch { Say ('Auto clean error: ' + $_.Exception.Message) }
   exit 0
@@ -1369,12 +1381,14 @@ $script:diskFolder = 'C:\'
 $tpSch = New-Object System.Windows.Forms.TabPage
 $tpSch.Text = 'Schedule'; $tpSch.Padding = New-Object System.Windows.Forms.Padding(12)
 $lblSch = New-Object System.Windows.Forms.Label
-$lblSch.Text = "Let Silo Cleaner tidy up on its own. It only cleans the safe junk (temp files, old Windows Update downloads, crash reports). It never touches browsers, cookies, games or the Recycle Bin."
+$lblSch.Text = "Let Silo Cleaner tidy up on its own. It only cleans the safe junk (temp files, old Windows Update downloads, crash reports). It never touches browsers, cookies or games. The Recycle Bin is only emptied if you tick that box below."
 $lblSch.AutoSize = $false
 $lblSch.Location = New-Object System.Drawing.Point(12, 12); $lblSch.Size = New-Object System.Drawing.Size(850, 48)
 $lblSch.Anchor = 'Top,Left,Right'
 $chkSch = New-Object System.Windows.Forms.CheckBox
 $chkSch.Text = 'Clean safe junk automatically'; $chkSch.AutoSize = $true; $chkSch.Location = New-Object System.Drawing.Point(14, 70)
+$chkSchBin = New-Object System.Windows.Forms.CheckBox
+$chkSchBin.Text = 'Also empty the Recycle Bin (can''t undo!)'; $chkSchBin.AutoSize = $true; $chkSchBin.Location = New-Object System.Drawing.Point(330, 106)
 $cmbSch = New-Object System.Windows.Forms.ComboBox
 $cmbSch.DropDownStyle = 'DropDownList'; [void]$cmbSch.Items.AddRange(@('Daily', 'Weekly (Sundays)')); $cmbSch.SelectedIndex = 1
 $cmbSch.Location = New-Object System.Drawing.Point(14, 104); $cmbSch.Width = 160
@@ -1393,7 +1407,7 @@ $txtSchLog = New-Object System.Windows.Forms.TextBox
 $txtSchLog.Multiline = $true; $txtSchLog.ReadOnly = $true; $txtSchLog.ScrollBars = 'Vertical'
 $txtSchLog.Location = New-Object System.Drawing.Point(14, 254); $txtSchLog.Size = New-Object System.Drawing.Size(800, 170)
 $txtSchLog.Anchor = 'Top,Left,Right,Bottom'
-foreach ($c in @($lblSch, $chkSch, $cmbSch, $dtpSch, $btnSchSave, $lblSchState, $lblSchLog, $btnSchLog, $txtSchLog)) { $tpSch.Controls.Add($c) }
+foreach ($c in @($lblSch, $chkSch, $cmbSch, $dtpSch, $chkSchBin, $btnSchSave, $lblSchState, $lblSchLog, $btnSchLog, $txtSchLog)) { $tpSch.Controls.Add($c) }
 [void]$tabs.TabPages.Add($tpSch)
 
 # ====================================================================
@@ -1923,9 +1937,12 @@ function Refresh-Schedule {
       if ($tr.CimClass.CimClassName -match 'Weekly') { $cmbSch.SelectedIndex = 1 } else { $cmbSch.SelectedIndex = 0 }
       $dtpSch.Value = [datetime]$tr.StartBoundary
     } catch { }
-    $lblSchState.Text = 'Automatic cleaning is ON (task: ' + $TaskName + ').'
+    $chkSchBin.Checked = (Test-TaskEmptiesBin $t)
+    $binNote = ''; if ($chkSchBin.Checked) { $binNote = ', also empties the Recycle Bin' }
+    $lblSchState.Text = 'Automatic cleaning is ON (task: ' + $TaskName + $binNote + ').'
   } else {
     $chkSch.Checked = $false
+    $chkSchBin.Checked = $false
     $lblSchState.Text = 'Automatic cleaning is OFF.'
   }
   if (Test-Path -LiteralPath $AutoLog) { $txtSchLog.Text = ((Get-Content -LiteralPath $AutoLog -Tail 40) -join "`r`n") } else { $txtSchLog.Text = '(no automatic clean has run yet)' }
@@ -1935,8 +1952,10 @@ $btnSchSave.Add_Click({ Run-Busy {
   if ($chkSch.Checked) {
     if (-not $isAdmin) { Tell 'Scheduling needs admin. Please start Silo Cleaner with the .bat file.'; return }
     $freq = 'Daily'; if ($cmbSch.SelectedIndex -eq 1) { $freq = 'Weekly' }
-    if (-not (Ask ("Turn on automatic cleaning ($freq at " + $dtpSch.Value.ToString('h:mm tt') + ")?`r`n`r`nIt only cleans safe junk and writes a log to:`r`n$AutoLog"))) { return }
-    Register-AutoTask $freq $dtpSch.Value
+    $bin = [bool]$chkSchBin.Checked
+    $binMsg = ''; if ($bin) { $binMsg = "`r`n`r`nIt will ALSO empty the Recycle Bin every time. Files emptied from the bin can't be brought back." }
+    if (-not (Ask ("Turn on automatic cleaning ($freq at " + $dtpSch.Value.ToString('h:mm tt') + ")?`r`n`r`nIt cleans safe junk and writes a log to:`r`n$AutoLog" + $binMsg))) { return }
+    Register-AutoTask $freq $dtpSch.Value $bin
     Say "Automatic cleaning is on ($freq)."
   } else {
     if (Get-AutoTask) {

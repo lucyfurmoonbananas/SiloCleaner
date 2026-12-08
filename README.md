@@ -43,7 +43,7 @@ You can also run `SiloCleaner.ps1` directly in PowerShell if you prefer.
   - **Uninstaller** — Lists installed programs and opens the program's own uninstaller after you confirm.
   - **Disk Analyzer** — Shows what is using space. Read-only; nothing is deleted here.
   - **Duplicate Finder** — Finds exact file copies. Deleting sends files to the Recycle Bin, and at least one copy in each set always stays.
-- **Schedule** — Optional automatic cleanup of safe junk only (temp files, old Windows Update downloads, crash reports). The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
+- **Schedule** — Optional automatic cleanup of safe junk (temp files, old Windows Update downloads, crash reports). You can also tick "Also empty the Recycle Bin" to have it empty the bin on the same schedule; this is off by default and can't be undone. The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
 
 ## Registry backups and how to restore them
 
