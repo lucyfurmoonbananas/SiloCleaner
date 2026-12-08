@@ -262,13 +262,15 @@ function Sync-ScheduledCopy {
 function Register-AutoTask([string]$freq, [datetime]$at, [bool]$bin = $false) {
   Publish-TaskScript
   $arg = Get-TaskArg $bin
+  $desc = 'Silo Cleaner: cleans only safe junk files (temp files, old update downloads, crash reports).'
+  if ($bin) { $desc = 'Silo Cleaner: cleans safe junk files (temp files, old update downloads, crash reports) and empties the Recycle Bin.' }
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
   if ($freq -eq 'Weekly') { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At $at }
   else { $trigger = New-ScheduledTaskTrigger -Daily -At $at }
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
   $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Highest
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1)
-  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Silo Cleaner: cleans only safe junk files (temp files, old update downloads, crash reports).' -Force | Out-Null
+  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $desc -Force | Out-Null
 }
 
 # ====================================================================
@@ -1407,6 +1409,8 @@ $txtSchLog = New-Object System.Windows.Forms.TextBox
 $txtSchLog.Multiline = $true; $txtSchLog.ReadOnly = $true; $txtSchLog.ScrollBars = 'Vertical'
 $txtSchLog.Location = New-Object System.Drawing.Point(14, 254); $txtSchLog.Size = New-Object System.Drawing.Size(800, 170)
 $txtSchLog.Anchor = 'Top,Left,Right,Bottom'
+$chkSchBin.Enabled = $false
+$chkSch.Add_CheckedChanged({ $chkSchBin.Enabled = $chkSch.Checked; if (-not $chkSch.Checked) { $chkSchBin.Checked = $false } })
 foreach ($c in @($lblSch, $chkSch, $cmbSch, $dtpSch, $chkSchBin, $btnSchSave, $lblSchState, $lblSchLog, $btnSchLog, $txtSchLog)) { $tpSch.Controls.Add($c) }
 [void]$tabs.TabPages.Add($tpSch)
 
@@ -1953,7 +1957,7 @@ $btnSchSave.Add_Click({ Run-Busy {
     if (-not $isAdmin) { Tell 'Scheduling needs admin. Please start Silo Cleaner with the .bat file.'; return }
     $freq = 'Daily'; if ($cmbSch.SelectedIndex -eq 1) { $freq = 'Weekly' }
     $bin = [bool]$chkSchBin.Checked
-    $binMsg = ''; if ($bin) { $binMsg = "`r`n`r`nIt will ALSO empty the Recycle Bin every time. Files emptied from the bin can't be brought back." }
+    $binMsg = ''; if ($bin) { $binMsg = "`r`n`r`nIt will ALSO empty the Recycle Bin every time. Files emptied from the bin can't be brought back, including anything the Duplicate Finder sent there." }
     if (-not (Ask ("Turn on automatic cleaning ($freq at " + $dtpSch.Value.ToString('h:mm tt') + ")?`r`n`r`nIt cleans safe junk and writes a log to:`r`n$AutoLog" + $binMsg))) { return }
     Register-AutoTask $freq $dtpSch.Value $bin
     Say "Automatic cleaning is on ($freq)."
