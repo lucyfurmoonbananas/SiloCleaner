@@ -1924,7 +1924,7 @@ $btnPDel.Add_Click({ Run-Busy {
   foreach ($it in $okItems) {
     try {
       [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($it.Tag.Path, [Microsoft.VisualBasic.FileIO.UIOption]::AllDialogs, [Microsoft.VisualBasic.FileIO.RecycleOption]::SendToRecycleBin)
-      $lvP.Items.Remove($it); $gone++
+      $lvP.Items.Remove($it); $gone++; $script:dupInfo[$it.Tag.Set]--
     } catch { Say ("Couldn't remove " + $it.Tag.Path + ': ' + $_.Exception.Message) }
     Pump
   }
