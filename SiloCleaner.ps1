@@ -691,7 +691,8 @@ function Get-VersionMajor([string]$s) {
   $t = $s.Trim()
   if ($t -eq '' -or $t -match '^(?i)unknown' -or $t.StartsWith('<')) { return $null }
   $m = [regex]::Match($t, '^\D*(\d+)')
-  if ($m.Success) { return [int]$m.Groups[1].Value }
+  [int64]$n = 0
+  if ($m.Success -and [int64]::TryParse($m.Groups[1].Value, [ref]$n)) { return $n }
   return $null
 }
 
