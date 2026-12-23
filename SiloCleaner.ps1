@@ -624,8 +624,8 @@ function Show-WingetLine([string]$l) {
 function Test-WingetRebootExit($code) {
   if ($null -eq $code) { return $false }
   try {
-    $u = [uint32](([int64]$code) -band [int64]0xFFFFFFFF)
-    return ($u -eq [uint32]3010 -or $u -eq [uint32]0x8A150109)
+    $u = [uint32](([int64]$code) -band [int64]0xFFFFFFFFL)
+    return ($u -eq [uint32]3010 -or $u -eq [uint32]0x8A150109L)
   } catch { return $false }
 }
 
