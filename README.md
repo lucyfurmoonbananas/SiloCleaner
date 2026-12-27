@@ -30,9 +30,21 @@ The `.bat` file starts PowerShell with `-ExecutionPolicy Bypass`. That is normal
 
 You can also run `SiloCleaner.ps1` directly in PowerShell if you prefer.
 
+## Desktop shortcut
+
+To open Silo Cleaner from the desktop:
+
+1. Keep the unzipped files together in one folder.
+2. Double-click `Create Desktop Shortcut.bat`. You do not need to run this as administrator.
+3. A shortcut named **Silo Cleaner** appears on your desktop. Double-click that shortcut to open the app. Windows will show the normal Yes/No administrator prompt.
+
+The shortcut is created on this PC, for this folder. It is not a pre-made shortcut from someone else's computer. It works with Windows 10 and 11, Windows PowerShell 5.1, desktops redirected to OneDrive, and folder paths that contain spaces or characters such as `'`, `[`, `]`, or `&`.
+
+If you move the Silo Cleaner folder later, run `Create Desktop Shortcut.bat` again. You can also use the **Desktop shortcut** button on the Health Check tab.
+
 ## What each tab does
 
-- **Health Check** — Looks at junk files, startup programs, and app updates. "Fix safe items" only cleans temp files, old Windows Update downloads, and crash reports. It does not touch browsers, cookies, game caches, or the Recycle Bin.
+- **Health Check** — Looks at junk files, startup programs, and app updates. "Fix safe items" cleans temp files, old Windows Update downloads, and crash reports. It does not touch browsers, cookies, or game caches. After that, it asks whether to empty the Recycle Bin. Emptying the bin permanently deletes those files, so the warning starts on No and you can skip it.
 - **Custom Clean** — Tick what you want gone, press Scan to see sizes, then Clean. Privacy items (cookies, history, recent files, clipboard) start unticked. Cleaning cookies logs you out of websites. An open browser is skipped.
 - **Registry** — Looks only for leftovers that point to programs that are already gone (old uninstall entries, startup entries, and old name or compatibility caches). Nothing is ticked until you tick it.
 - **Startup** — Programs that start with Windows. You can turn ones off; this is reversible and does not delete them.
@@ -43,7 +55,7 @@ You can also run `SiloCleaner.ps1` directly in PowerShell if you prefer.
   - **Uninstaller** — Lists installed programs and opens the program's own uninstaller after you confirm.
   - **Disk Analyzer** — Shows what is using space. Read-only; nothing is deleted here.
   - **Duplicate Finder** — Finds exact file copies. Deleting sends files to the Recycle Bin, and at least one copy in each set always stays.
-- **Schedule** — Optional automatic cleanup of safe junk (temp files, old Windows Update downloads, crash reports). You can also tick "Also empty the Recycle Bin" to have it empty the bin on the same schedule; this is off by default and can't be undone. If it's on, duplicates you delete with the Duplicate Finder can only be restored until the next scheduled clean. The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
+- **Schedule** — Optional automatic cleanup of safe junk (temp files, old Windows Update downloads, crash reports). You can also tick "Also empty the Recycle Bin" to have it empty the bin on the same schedule; this is off by default and can't be undone. Existing scheduled tasks keep their current Recycle Bin choice until you save the schedule again. If emptying the bin is on, duplicates you delete with the Duplicate Finder can only be restored until the next scheduled clean. The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
 
 ## Registry backups and how to restore them
 

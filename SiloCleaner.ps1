@@ -1,6 +1,6 @@
 ﻿# Silo Cleaner v2 - a friendly, safe PC cleaner (CCleaner-style tabs, no scary stuff)
 # Made by Silo Grok Bot
-#   Normal use : double-click "Silo Cleaner.bat"
+#   Normal use : double-click "Silo Cleaner.bat", or a desktop shortcut from "Create Desktop Shortcut.bat"
 #   -Auto      : silent safe-junk clean (used by the scheduled task, no window)
 #   -EmptyBin  : with -Auto, also empties the Recycle Bin (only if the user ticked it on the Schedule tab)
 #   -TestScan  : read-only self test, prints numbers and builds (but never shows) the window
@@ -1249,15 +1249,16 @@ $pgH = New-Page 'Health Check' ("One click to look at your PC: junk files, progr
 $btnHCheck = New-Btn 'Check my PC' 150
 $btnHFix = New-Btn 'Fix safe items' 150
 $btnHFix.Enabled = $false
-$pgH.Flow.Controls.Add($btnHCheck); $pgH.Flow.Controls.Add($btnHFix)
+$btnHShortcut = New-Btn 'Desktop shortcut' 150
+$pgH.Flow.Controls.Add($btnHCheck); $pgH.Flow.Controls.Add($btnHFix); $pgH.Flow.Controls.Add($btnHShortcut)
 $pgH.Table.RowCount = 4
 $pgH.Table.RowStyles.Clear()
 [void]$pgH.Table.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 52)))
 [void]$pgH.Table.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 46)))
-[void]$pgH.Table.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 44)))
+[void]$pgH.Table.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Absolute', 56)))
 [void]$pgH.Table.RowStyles.Add((New-Object System.Windows.Forms.RowStyle('Percent', 100)))
 $lblHFix = New-Object System.Windows.Forms.Label
-$lblHFix.Text = '"Fix safe items" only cleans temp files, old update downloads and crash reports. Never browsers, cookies, games or the Recycle Bin.'
+$lblHFix.Text = '"Fix safe items" cleans temp files, old update downloads and crash reports. It then asks before emptying the Recycle Bin, and you can skip that. Never browsers, cookies or games.'
 $lblHFix.AutoSize = $false
 $lblHFix.Dock = 'Fill'
 $pgH.Table.Controls.Add($lblHFix, 0, 2)
@@ -1422,6 +1423,10 @@ foreach ($c in @($lblSch, $chkSch, $cmbSch, $dtpSch, $chkSchBin, $btnSchSave, $l
 # ====================================================================
 
 # ---- Health Check ----
+function Get-RecycleCat {
+  return @($cats | Where-Object { $_.Special -eq 'recycle' })[0]
+}
+
 function Get-JunkReport {
   $lines = @(); [int64]$tot = 0
   foreach ($c in $safeCats) {
@@ -1429,7 +1434,10 @@ function Get-JunkReport {
     $note = ''; if ($c.Admin -and -not $isAdmin) { $note = '  [needs admin]' }
     $lines += ('      {0}: {1}{2}' -f $c.Name, (Fmt $s), $note)
   }
-  return @{ Total = $tot; Lines = $lines }
+  $binCat = Get-RecycleCat
+  [int64]$binTotal = 0
+  if ($binCat) { $binTotal = Get-CatSize $binCat }
+  return @{ Total = $tot; Lines = $lines; BinTotal = $binTotal }
 }
 
 $btnHCheck.Add_Click({ Run-Busy {
@@ -1446,6 +1454,8 @@ $btnHCheck.Add_Click({ Run-Busy {
   $t += ('JUNK FILES: about {0} can be safely cleaned.' -f (Fmt $j.Total))
   $t += $j.Lines
   $t += ''
+  $t += ('RECYCLE BIN: about {0}. Emptying it permanently deletes those files, and "Fix safe items" will ask before doing that.' -f (Fmt $j.BinTotal))
+  $t += ''
   $t += ('STARTUP: {0} programs start with Windows ({1} are turned on).' -f $si.Count, $on)
   if ($on -gt 10) { $t += '      That is quite a few. Look at the Startup tab and turn off ones you don''t need.' }
   $t += ''
@@ -1461,18 +1471,54 @@ $btnHCheck.Add_Click({ Run-Busy {
   }
   $txtH.Text = ($t -join "`r`n")
   $script:healthTotal = $j.Total
-  $btnHFix.Enabled = ($j.Total -gt 0)
+  $script:healthBinTotal = $j.BinTotal
+  $btnHFix.Enabled = ($j.Total -gt 0 -or $j.BinTotal -gt 0)
   Say 'Health check done.'
 } })
 
 $btnHFix.Add_Click({ Run-Busy {
-  $names = ($safeCats | ForEach-Object { '- ' + $_.Name }) -join "`r`n"
-  if (-not (Ask "Clean these safe items?`r`n`r`n$names`r`n`r`n(Browsers, cookies, game caches and the Recycle Bin are NOT touched.)")) { return }
-  $freed = Invoke-Clean $safeCats
+  $doSafe = $false
+  $doBin = $false
+  if ($script:healthTotal -gt 0) {
+    $names = ($safeCats | ForEach-Object { '- ' + $_.Name }) -join "`r`n"
+    if (-not (Ask "Clean these safe items?`r`n`r`n$names`r`n`r`n(Browsers, cookies and game caches are NOT touched.)")) { return }
+    $doSafe = $true
+  }
+  $binCat = Get-RecycleCat
+  $binSize = [int64]0
+  if ($binCat) { $binSize = Get-CatSize $binCat }
+  if ($binCat -and $binSize -gt 0) {
+    $doBin = Ask-No ("Empty the Recycle Bin (about {0})?`r`n`r`nThis permanently deletes everything in the Recycle Bin. You cannot undo it, including files the Duplicate Finder sent there.`r`n`r`nChoose Yes to empty the Recycle Bin, or No to skip it and leave those files in the bin." -f (Fmt $binSize))
+  }
+  if (-not $doSafe -and -not $doBin) {
+    if ($binSize -le 0) { Tell 'There is nothing to clean right now.' }
+    return
+  }
+  $toClean = @()
+  if ($doSafe) { $toClean += $safeCats }
+  if ($doBin) { $toClean += $binCat }
+  $freed = Invoke-Clean $toClean
   Say ('All done! Freed about ' + (Fmt $freed) + '.')
   $txtH.AppendText("`r`n`r`nFixed! Freed about " + (Fmt $freed) + '. Press "Check my PC" to look again.')
   $btnHFix.Enabled = $false
 } })
+
+$btnHShortcut.Add_Click({
+  $appDir = $PSScriptRoot
+  if (-not $appDir -and $PSCommandPath) { $appDir = Split-Path -Parent $PSCommandPath }
+  $creator = $null
+  if ($appDir) { $creator = Join-Path $appDir 'Create Desktop Shortcut.ps1' }
+  if (-not $creator -or -not (Test-Path -LiteralPath $creator)) {
+    Tell 'Create Desktop Shortcut.ps1 was not found next to Silo Cleaner. Unzip the full download, then try again.'
+    return
+  }
+  try {
+    $p = Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "' + $creator + '"') -Wait -PassThru
+    if ($p.ExitCode -eq 0) { Say 'Desktop shortcut created.' } else { Say 'Desktop shortcut was not created.' }
+  } catch {
+    Tell ('Could not start the shortcut helper: ' + $_.Exception.Message)
+  }
+})
 
 # ---- Custom Clean ----
 function Do-Scan {
