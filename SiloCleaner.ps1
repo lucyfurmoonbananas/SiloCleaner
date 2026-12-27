@@ -83,6 +83,8 @@ function Test-Under($path) {
 
 function Get-Kids($folders) {
   foreach ($f in $folders) {
+    $root = @($safeRoots | Where-Object { $f.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })[0]
+    if ($root) { $f = [WildcardPattern]::Escape($f.Substring(0, $root.Length)) + $f.Substring($root.Length) }
     foreach ($r in @(Resolve-Path -Path $f -ErrorAction SilentlyContinue)) {
       Get-ChildItem -LiteralPath $r.ProviderPath -Force -ErrorAction SilentlyContinue |
         Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Test-Under $_.FullName) }
