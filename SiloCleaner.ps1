@@ -1744,7 +1744,7 @@ function Show-Apps {
   $f = $txtFilter.Text.Trim()
   $lvX.BeginUpdate(); $lvX.Items.Clear()
   foreach ($a in $script:apps) {
-    if ($f -and $a.Name -notlike "*$f*") { continue }
+    if ($f -and $a.Name -notlike ('*' + [WildcardPattern]::Escape($f) + '*')) { continue }
     $it = New-Object System.Windows.Forms.ListViewItem($a.Name)
     $sz = ''; if ($a.Size -gt 0) { $sz = Fmt $a.Size }
     [void]$it.SubItems.Add($a.Publisher); [void]$it.SubItems.Add($sz); [void]$it.SubItems.Add($a.Version)
