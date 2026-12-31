@@ -1100,11 +1100,10 @@ function Stop-PidsForce($ids) {
   foreach ($x in @($ids)) {
     $id = [int]$x
     $p = Get-Process -Id $id -ErrorAction SilentlyContinue
-    if (-not $p) { continue }
-    if (Test-SleepProtected $p.ProcessName $id) { continue }
-    try { Stop-Process -Id $id -Force -ErrorAction Stop; $n++ } catch { }
+    if ($p -and (Test-SleepProtected $p.ProcessName $id)) { continue }
+    try { if ($p) { Stop-Process -Id $id -Force -ErrorAction Stop; $n++ } } catch { continue }
+    $script:sleepState.Remove($id); $script:ecoState.Remove($id)
   }
-  foreach ($x in @($ids)) { $script:sleepState.Remove([int]$x); $script:ecoState.Remove([int]$x) }
   Save-SleepState
   return $n
 }
