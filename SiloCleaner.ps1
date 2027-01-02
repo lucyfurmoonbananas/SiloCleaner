@@ -228,7 +228,8 @@ function Get-WuBusyReason {
 }
 
 function Clean-Cat($c) {
-  if ($c.Special -eq 'recycle') { Clear-RecycleBin -Force -ErrorAction SilentlyContinue; return }
+  # Clear-RecycleBin is known to report an error even when it worked, so errors are ignored here.
+  if ($c.Special -eq 'recycle') { try { Clear-RecycleBin -Force -ErrorAction SilentlyContinue } catch { }; return }
   if ($c.Special -eq 'clipboard') { try { [System.Windows.Forms.Clipboard]::Clear() } catch { }; return }
   if ($c.Special -eq 'do' -and (Get-Command Delete-DeliveryOptimizationCache -ErrorAction SilentlyContinue)) {
     Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue; return
@@ -290,9 +291,12 @@ function Invoke-Clean($list) {
     $why = Get-SkipReason $c
     if ($why) { Say ("Skipped $($c.Name): " + $why); continue }
     Say "Cleaning $($c.Name)..."
-    $before = Get-CatSize $c
-    [void](Clean-Cat $c)
-    $after = Get-CatSize $c
+    # One failing category (e.g. Delivery Optimization with its service disabled) must not stop the rest.
+    try {
+      $before = Get-CatSize $c
+      [void](Clean-Cat $c)
+      $after = Get-CatSize $c
+    } catch { Say ("  couldn't clean this one: " + $_.Exception.Message); continue }
     $f = [Math]::Max([int64]0, $before - $after); $freed += $f
     $extra = ''
     if ($after -gt 0) { $extra = '  (some files were in use and got skipped, that''s normal)' }
@@ -903,7 +907,8 @@ function Get-WingetUpdates {
   if ($null -eq $res) {
     # No table. winget exits 0 (or "no applications found") when everything is current.
     $code = $script:lastWingetExit
-    $none = ($null -ne $code) -and ($code -eq 0 -or (([int64]$code) -band [int64]0xFFFFFFFFL) -eq 0x8A150014L)
+    $none = $false
+    if ($null -ne $code) { $none = @(0, 0x8A150014L, 0x8A15002BL) -contains (([int64]$code) -band [int64]0xFFFFFFFFL) }
     if (-not $none) { $script:wingetCheckFailed = $true }
     return ,@()
   }
@@ -1823,7 +1828,7 @@ public class SiloList : ListView {
     using (SolidBrush br = new SolidBrush(back)) e.Graphics.FillRectangle(br, b);
     if (e.ColumnIndex == 0) {
       if (it.Selected) using (SolidBrush br = new SolidBrush(SiloTheme.Accent)) e.Graphics.FillRectangle(br, b.X, b.Y, SiloTheme.S(3), b.Height);
-      if (CheckBoxes) { int s = SiloTheme.S(16); SiloTheme.DrawCheck(e.Graphics, new Rectangle(b.X + SiloTheme.S(12), b.Y + (b.Height - s) / 2, s, s), it.Checked, Enabled); }
+      if (CheckBoxes) { int s = SiloTheme.S(16); SiloTheme.DrawCheck(e.Graphics, new Rectangle(b.X + SiloTheme.S(12), b.Y + (b.Height - s) / 2, s, s), it.Checked, Enabled && it.ForeColor.ToArgb() != SiloTheme.Faint.ToArgb()); }
     }
     Color fg = it.ForeColor.ToArgb() != ForeColor.ToArgb() ? it.ForeColor : (e.ColumnIndex == 0 ? SiloTheme.Text : SiloTheme.Muted);
     if (e.ColumnIndex == AccentColumn && it.ForeColor.ToArgb() == ForeColor.ToArgb()) fg = SiloTheme.Accent;
@@ -2137,7 +2142,7 @@ function Show-SiloDialog([string]$title, [string]$text, $items, [string]$yes, [s
         $box.Text = ($items -join "`n")
         $card = New-Card $box 14
         $need = [System.Windows.Forms.TextRenderer]::MeasureText($box.Text, $fBody, (New-Object System.Drawing.Size(($inner - (Px 50)), 0)), [System.Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix, TextBoxControl').Height
-        $h = [Math]::Min((Px 300), $need + (Px 34))
+        $h = [Math]::Min((Px 300), $need + (Px 30))
         $d.Controls.Add($card)
       }
       $card.SetBounds($m, $y, $inner, $h)
@@ -2290,7 +2295,7 @@ $btnRFix = New-Btn 'Remove ticked...' 'danger' 0xE74D
 $btnRRestore = New-Btn 'Restore backup...' 'secondary' 0xE7A7
 $btnROpen = New-Btn 'Open backups folder' 'ghost' 0xE838
 Add-Actions $pgR @($btnRScan, $btnRAll, $btnRFix, $btnRRestore, $btnROpen)
-$lvR = New-Lv @(@('What', 200), @('Kind', 230), @('Missing file', 220), @('Where', 200)) $true 'Press "Scan registry" to look for leftover entries. Scanning changes nothing.' 2
+$lvR = New-Lv @(@('What', 190), @('Kind', 260), @('Missing file', 210), @('Where', 190)) $true 'Press "Scan registry" to look for leftover entries. Scanning changes nothing.' 2
 Set-Body $pgR (New-Card $lvR)
 
 # ---------- 4. Startup ----------
@@ -2492,8 +2497,12 @@ foreach ($p in $script:pages) {
   $pageHost.Controls.Add($p.Page)
 }
 function Set-NavSize {
-  $h = $(if ($form.Height -lt (Px 740)) { Px 30 } else { Px 34 })
+  $short = $form.Height -lt (Px 740)
+  $h = $(if ($short) { Px 29 } else { Px 34 })
+  $brand.Height = $(if ($short) { Px 62 } else { Px 76 })
+  $logo.Top = [int](($brand.Height - $logo.Height) / 2); $brandName.Top = [int](($brand.Height - $brandName.Height) / 2)
   foreach ($p in $script:pages) { if ($p.Nav.Height -ne $h) { $p.Nav.Height = $h } }
+  foreach ($c in $navHost.Controls) { if ($c -is [System.Windows.Forms.Label]) { $c.Margin = New-Pad 12 $(if ($short) { 4 } else { 10 }) 0 4 } }
 }
 $form.Add_Resize({ Set-NavSize })
 Set-NavSize
@@ -3227,10 +3236,16 @@ $btnPDel.Add_Click({ Run-Busy {
 } 'Checking duplicates...' })
 
 # ---- Schedule ----
+function Show-LogEnd {
+  if (-not $pgSch.Page.Visible) { return }
+  $txtSchLog.SelectionStart = 0; $txtSchLog.ScrollToCaret()
+  $txtSchLog.SelectionStart = $txtSchLog.TextLength; $txtSchLog.ScrollToCaret()
+}
+$pgSch.Page.Add_VisibleChanged({ Show-LogEnd })
 function Refresh-ScheduleLog {
   if (Test-Path -LiteralPath $AutoLog) {
     $txtSchLog.Text = ((Get-Content -LiteralPath $AutoLog -Tail 40 -ErrorAction SilentlyContinue) -join "`r`n")
-    $txtSchLog.SelectionStart = $txtSchLog.TextLength; $txtSchLog.ScrollToCaret()
+    Show-LogEnd
   } else { $txtSchLog.Text = 'No automatic clean has run yet.' }
 }
 function Refresh-Schedule {
