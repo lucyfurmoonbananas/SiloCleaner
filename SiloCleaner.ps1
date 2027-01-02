@@ -1011,7 +1011,7 @@ $script:ecoState = @{}       # pid -> original priority name (apps we put in Eco
 $script:ownChain = $null
 $script:descCache = @{}
 $script:sleepHidden = 0
-$SleepProtectRx = '^(System|Idle|Registry|Memory Compression|Secure System|smss|csrss|wininit|winlogon|services|lsass|lsaiso|svchost|dwm|explorer|fontdrvhost|sihost|ctfmon|RuntimeBroker|SearchHost|SearchApp|SearchIndexer|SearchUI|StartMenuExperienceHost|ShellExperienceHost|TextInputHost|audiodg|conhost|OpenConsole|dllhost|taskhostw|WmiPrvSE|ApplicationFrameHost|LockApp|LogonUI|spoolsv|WUDFHost|dasHost|sppsvc|MsMpEng|MpDefenderCoreService|MsSense|NisSrv|SecurityHealthService|SecurityHealthSystray|SgrmBroker|smartscreen|powershell|powershell_ise|pwsh|cmd|wscript|cscript|vmmem|vmcompute|CompPkgSrv|backgroundTaskHost|MoUsoCoreWorker|TrustedInstaller|TiWorker|wlanext|Norton.*|NS|nsWscSvc|Aura.*|Avast.*|AVG.*|avp|Kaspersky.*|McAfee.*|mfe.*|mbam.*|bdagent|bdservicehost|Bitdefender.*|grok.*|cursor.*|SiloCleaner.*)$'
+$SleepProtectRx = '^(System|Idle|Registry|Memory Compression|Secure System|smss|csrss|wininit|winlogon|services|lsass|lsaiso|svchost|dwm|explorer|fontdrvhost|sihost|ctfmon|RuntimeBroker|SearchHost|SearchApp|SearchIndexer|SearchUI|StartMenuExperienceHost|ShellExperienceHost|TextInputHost|audiodg|conhost|OpenConsole|dllhost|taskhostw|WmiPrvSE|ApplicationFrameHost|LockApp|LogonUI|spoolsv|WUDFHost|dasHost|sppsvc|MsMpEng|MpDefenderCoreService|DefenderSessionHelper|DefenderAiPlatformHost|SecurityHealthHost|ShellHost|AggregatorHost|vmmem.*|MsSense|NisSrv|SecurityHealthService|SecurityHealthSystray|SgrmBroker|smartscreen|powershell|powershell_ise|pwsh|cmd|wscript|cscript|vmmem|vmcompute|CompPkgSrv|backgroundTaskHost|MoUsoCoreWorker|TrustedInstaller|TiWorker|wlanext|Norton.*|NS|nsWscSvc|Aura.*|Avast.*|AVG.*|avp|Kaspersky.*|McAfee.*|mfe.*|mbam.*|bdagent|bdservicehost|Bitdefender.*|grok.*|cursor.*|SiloCleaner.*)$'
 $SleepGameRx = '\\steamapps\\common\\|\\Epic Games\\|\\XboxGames\\|\\GOG Games\\|\\GOG Galaxy\\Games\\|\\Riot Games\\|\\Battle\.net\\|\\EA Games\\|\\Origin Games\\|\\Ubisoft Game Launcher\\games\\'
 
 function Initialize-SleepApi {
@@ -1571,8 +1571,10 @@ public class SiloButton : Button {
     Cursor = Cursors.Hand; UseMnemonic = false;
   }
   public bool Active { get { return active; } set { active = value; Invalidate(); } }
+  const TextFormatFlags Plain = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+  int TextWidth() { return TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), Plain).Width + SiloTheme.S(2); }
   public void FitWidth(int min) {
-    int w = TextRenderer.MeasureText(Text, Font).Width + SiloTheme.S(32);
+    int w = TextWidth() + SiloTheme.S(32);
     if (Glyph.Length > 0) w += SiloTheme.S(24);
     Width = Math.Max(SiloTheme.S(min), w);
   }
@@ -1619,13 +1621,13 @@ public class SiloButton : Button {
       return;
     }
     if (glyphFont != null) {
-      int tw = TextRenderer.MeasureText(g, Text, Font, Size.Empty, tf | TextFormatFlags.NoPadding).Width;
+      int tw = TextWidth();
       int gw = SiloTheme.S(18), gap = SiloTheme.S(6);
       int x = Math.Max(SiloTheme.S(6), (Width - (tw + gw + gap)) / 2);
       TextRenderer.DrawText(g, Glyph, glyphFont, new Rectangle(x, 0, gw, Height), fg, tf | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-      TextRenderer.DrawText(g, Text, Font, new Rectangle(x + gw + gap, 0, Width - (x + gw + gap), Height), fg, tf | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+      TextRenderer.DrawText(g, Text, Font, new Rectangle(x + gw + gap, 0, Width - (x + gw + gap), Height), fg, Plain | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
     } else {
-      TextRenderer.DrawText(g, Text, Font, ClientRectangle, fg, tf | TextFormatFlags.HorizontalCenter);
+      TextRenderer.DrawText(g, Text, Font, ClientRectangle, fg, Plain | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
     }
   }
 }
@@ -1737,7 +1739,8 @@ public class SiloList : ListView {
   public bool ClickToCheck = false;
   public int FillColumn = -1;
   public int AccentColumn = -1;
-  int fillMin = -1;
+  public bool BandByFirstColumn = false;
+  int[] baseW;
   bool fitting;
   Font headFont;
   ImageList spacer;
@@ -1745,7 +1748,7 @@ public class SiloList : ListView {
   public SiloList() {
     View = View.Details; FullRowSelect = true; HideSelection = false; OwnerDraw = true; DoubleBuffered = true;
     BorderStyle = BorderStyle.None; BackColor = SiloTheme.Surface; ForeColor = SiloTheme.Text;
-    AllowColumnReorder = false; HeaderStyle = ColumnHeaderStyle.Nonclickable;
+    AllowColumnReorder = false; ShowItemToolTips = true; HeaderStyle = ColumnHeaderStyle.Nonclickable;
     spacer = new ImageList(); spacer.ImageSize = new Size(1, SiloTheme.S(32));
     SmallImageList = spacer;
     SiloTheme.DarkScroll(this);
@@ -1759,15 +1762,40 @@ public class SiloList : ListView {
 
   public void Fit() {
     if (fitting || Columns.Count == 0 || ClientSize.Width <= 0) return;
-    int idx = FillColumn < 0 || FillColumn >= Columns.Count ? Columns.Count - 1 : FillColumn;
-    if (fillMin < 0) fillMin = Columns[idx].Width;
-    int other = 0;
-    for (int i = 0; i < Columns.Count; i++) if (i != idx) other += Columns[i].Width;
-    int w = Math.Max(fillMin, ClientSize.Width - other);
-    if (Columns[idx].Width != w) { fitting = true; try { Columns[idx].Width = w; } finally { fitting = false; } }
+    int n = Columns.Count;
+    int idx = FillColumn < 0 || FillColumn >= n ? n - 1 : FillColumn;
+    if (baseW == null || baseW.Length != n) { baseW = new int[n]; for (int i = 0; i < n; i++) baseW[i] = Columns[i].Width; }
+    int total = 0; foreach (int b in baseW) total += b;
+    int avail = ClientSize.Width;
+    // Spare room goes to one column; in a narrow window every column gives up a little.
+    double k = avail < total ? Math.Max(0.7, (double)avail / total) : 1.0;
+    int[] w = new int[n]; int used = 0;
+    for (int i = 0; i < n; i++) { w[i] = (int)(baseW[i] * k); used += w[i]; }
+    fits = used <= avail;
+    if (used < avail) w[idx] += avail - used;
+    fitting = true;
+    try {
+      // Shrink first, grow last, so the total never briefly exceeds the width.
+      for (int i = 0; i < n; i++) if (Columns[i].Width > w[i]) Columns[i].Width = w[i];
+      for (int i = 0; i < n; i++) if (Columns[i].Width < w[i]) Columns[i].Width = w[i];
+    } finally { fitting = false; }
+    if (fits && IsHandleCreated) { try { ShowScrollBar(Handle, 0, false); } catch { } }
   }
-  protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Fit(); }
-  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Fit(); }
+  bool fits;
+  [DllImport("user32.dll")] static extern bool ShowScrollBar(IntPtr h, int bar, bool show);
+  public int RowHeight {
+    get { int h = SiloTheme.S(32); if (Items.Count > 0) { try { h = Math.Max(h, GetItemRect(0).Height); } catch { } } return h; }
+  }
+  bool queued;
+  // Resizing a column while the list is still laying out its scrollbars leaves a stray scrollbar.
+  public void QueueFit() {
+    if (queued || !IsHandleCreated || IsDisposed) return;
+    queued = true;
+    BeginInvoke((MethodInvoker)delegate { queued = false; if (!IsDisposed) Fit(); });
+  }
+  protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); QueueFit(); }
+  protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Fit(); QueueFit(); }
+  protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) { Fit(); QueueFit(); } }
 
   protected override void OnDrawColumnHeader(DrawListViewColumnHeaderEventArgs e) {
     if (headFont == null) headFont = new Font("Segoe UI Semibold", 9f);
@@ -1789,7 +1817,9 @@ public class SiloList : ListView {
     Rectangle b = e.Bounds;
     if (e.ColumnIndex == 0) b = new Rectangle(b.X, b.Y, Columns[0].Width, b.Height);
     ListViewItem it = e.Item;
-    Color back = it.Selected ? SiloTheme.AccentSoft : (e.ItemIndex % 2 == 1 ? SiloTheme.Hex(0x1D222B) : SiloTheme.Surface);
+    int band = e.ItemIndex, parsed;
+    if (BandByFirstColumn && int.TryParse(it.Text, out parsed)) band = parsed + 1;
+    Color back = it.Selected ? SiloTheme.AccentSoft : (band % 2 == 1 ? SiloTheme.Hex(BandByFirstColumn ? 0x20252F : 0x1D222B) : SiloTheme.Surface);
     using (SolidBrush br = new SolidBrush(back)) e.Graphics.FillRectangle(br, b);
     if (e.ColumnIndex == 0) {
       if (it.Selected) using (SolidBrush br = new SolidBrush(SiloTheme.Accent)) e.Graphics.FillRectangle(br, b.X, b.Y, SiloTheme.S(3), b.Height);
@@ -1948,12 +1978,15 @@ function New-Row($cells, $tag = $null) {
   $it = New-Object System.Windows.Forms.ListViewItem([string]$cells[0])
   for ($i = 1; $i -lt $cells.Count; $i++) { [void]$it.SubItems.Add([string]$cells[$i]) }
   $it.Tag = $tag
+  $long = @($cells | ForEach-Object { [string]$_ } | Where-Object { $_.Length -gt 40 })
+  if ($long.Count -gt 0) { $it.ToolTipText = $long -join "`n" }
   return $it
 }
 
 function New-TextArea($font = $fMono) {
-  $t = New-Object System.Windows.Forms.TextBox
-  $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.BorderStyle = 'None'
+  # A RichTextBox only shows its scrollbar when there is something to scroll.
+  $t = New-Object System.Windows.Forms.RichTextBox
+  $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.BorderStyle = 'None'; $t.DetectUrls = $false
   $t.BackColor = [SiloTheme]::Surface; $t.ForeColor = [SiloTheme]::Text; $t.Font = $font; $t.TabStop = $false
   [SiloTheme]::DarkScroll($t)
   return $t
@@ -1961,7 +1994,7 @@ function New-TextArea($font = $fMono) {
 
 function New-PathLabel($text) {
   $l = New-Label $text $fSmall ([SiloTheme]::Muted)
-  $l.AutoSize = $false; $l.Dock = 'Top'; $l.Height = Px 26; $l.AutoEllipsis = $true
+  $l.AutoSize = $false; $l.Dock = 'Top'; $l.Height = Px 26; $l.AutoEllipsis = $true; $l.Padding = New-Pad 3 0 0 0
   return $l
 }
 
@@ -1991,8 +2024,12 @@ $brand.Controls.Add($logo); $brand.Controls.Add($brandName)
 
 $navHost = New-Object System.Windows.Forms.FlowLayoutPanel
 $navHost.FlowDirection = 'TopDown'; $navHost.WrapContents = $false; $navHost.AutoScroll = $true
-$navHost.Padding = New-Pad 12 4 12 4
+$navHost.Padding = New-Pad 12 4 0 4
 [SiloTheme]::DarkScroll($navHost)
+$navHost.Add_ClientSizeChanged({
+  $w = [Math]::Min((Px 200), $navHost.ClientSize.Width - (Px 16))
+  foreach ($c in $navHost.Controls) { if ($c -is [SiloButton] -and $w -gt 0) { $c.Width = $w } }
+})
 
 $adminBox = New-Object System.Windows.Forms.Panel
 $adminBox.Dock = 'Bottom'; $adminBox.Height = $(if ($isAdmin) { Px 48 } else { Px 104 }); $adminBox.Padding = New-Pad 22 10 16 12
@@ -2008,7 +2045,7 @@ Add-Docked $form $content @($side)
 
 # footer: status line, progress bar, activity log
 $footer = New-Object System.Windows.Forms.Panel
-$footer.Dock = 'Bottom'; $footer.BackColor = [SiloTheme]::Side; $footer.Padding = New-Pad 28 0 20 12
+$footer.Dock = 'Bottom'; $footer.BackColor = [SiloTheme]::Side; $footer.Padding = New-Pad 28 0 28 14
 $statusRow = New-Object System.Windows.Forms.Panel
 $statusRow.Dock = 'Top'; $statusRow.Height = Px 44
 $lblStatus = New-Label 'Ready' $fBody ([SiloTheme]::Text)
@@ -2030,12 +2067,15 @@ $log.ForeColor = [SiloTheme]::Muted
 $logCard = New-Card $log 10
 $logCard.Margin = New-Pad 0 0 0 0
 Add-Docked $footer $logCard @($statusRow)
-$script:logOpenH = Px 168; $script:logShutH = Px 46
+$script:logOpenH = Px 156; $script:logShutH = Px 46
 $footer.Height = $script:logOpenH
-$btnLog.Add_Click({
-  if ($logCard.Visible) { $logCard.Visible = $false; $footer.Height = $script:logShutH; $btnLog.Text = 'Show activity' }
-  else { $logCard.Visible = $true; $footer.Height = $script:logOpenH; $btnLog.Text = 'Hide activity'; $log.SelectionStart = $log.TextLength; $log.ScrollToCaret() }
-})
+function Set-LogOpen([bool]$open) {
+  $script:logOpen = $open; $logCard.Visible = $open
+  if ($open) { $footer.Height = $script:logOpenH; $btnLog.Text = 'Hide activity'; $log.SelectionStart = $log.TextLength; $log.ScrollToCaret() }
+  else { $footer.Height = $script:logShutH; $btnLog.Text = 'Show activity' }
+}
+$btnLog.Add_Click({ Set-LogOpen (-not $script:logOpen) })
+Set-LogOpen ($form.Height -ge (Px 740))
 Add-Docked $content $pageHost @($footer)
 $script:logBox = $log
 
@@ -2067,7 +2107,7 @@ function Show-SiloDialog([string]$title, [string]$text, $items, [string]$yes, [s
     $d.FormBorderStyle = 'FixedDialog'; $d.MaximizeBox = $false; $d.MinimizeBox = $false; $d.ShowInTaskbar = $false; $d.ShowIcon = $false
     $d.StartPosition = $(if ($form.Visible) { 'CenterParent' } else { 'CenterScreen' })
     $d.Add_HandleCreated({ [SiloTheme]::DarkTitle($this) })
-    $w = $(if ($items.Count -gt 0) { Px 600 } else { Px 460 })
+    $w = $(if ($items.Count -gt 0) { Px 660 } else { Px 460 })
     $m = Px 24; $inner = $w - 2 * $m; $y = Px 22
     $add = {
       param($s, $font, $color)
@@ -2080,13 +2120,27 @@ function Show-SiloDialog([string]$title, [string]$text, $items, [string]$yes, [s
     $y += (& $add $title (New-Object System.Drawing.Font('Segoe UI Semibold', 13.5)) ([SiloTheme]::Text)) + (Px 10)
     if ($text) { $y += (& $add $text $fBody ([SiloTheme]::Muted)) + (Px 12) }
     if ($items.Count -gt 0) {
-      $box = New-TextArea $fBody
-      $box.WordWrap = $false; $box.ScrollBars = 'Both'
-      $box.Text = ($items -join "`r`n")
-      $card = New-Card $box 12
-      $h = [Math]::Min((Px 300), ($items.Count * ($fBody.Height + 1)) + (Px 48))
+      # Items are plain text (wrapped, so long paths stay fully readable) or @(text, detail).
+      if ($items[0] -is [array]) {
+        $box = New-Object SiloList
+        $box.Font = $fBody; $box.HeaderStyle = 'None'; $box.MultiSelect = $false; $box.FillColumn = 0; $box.TabStop = $false
+        [void]$box.Columns.Add('', (Px 200))
+        $box.Columns.Add('', (Px 130)).TextAlign = 'Right'
+        foreach ($x in $items) { [void]$box.Items.Add((New-Row @($x[0], $x[1]))) }
+        $card = New-Card $box 6
+        $card.SetBounds($m, $y, $inner, (Px 300))
+        $d.Controls.Add($card)
+        $null = $box.Handle
+        $h = [Math]::Min((Px 320), ($items.Count * $box.RowHeight) + (Px 14))
+      } else {
+        $box = New-TextArea $fBody
+        $box.Text = ($items -join "`n")
+        $card = New-Card $box 14
+        $need = [System.Windows.Forms.TextRenderer]::MeasureText($box.Text, $fBody, (New-Object System.Drawing.Size(($inner - (Px 50)), 0)), [System.Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix, TextBoxControl').Height
+        $h = [Math]::Min((Px 300), $need + (Px 34))
+        $d.Controls.Add($card)
+      }
       $card.SetBounds($m, $y, $inner, $h)
-      $d.Controls.Add($card)
       $y += $h + (Px 14)
     }
     if ($note) { $y += (& $add $note $fBody $(if ($danger) { [SiloTheme]::Danger } else { [SiloTheme]::Muted })) + (Px 12) }
@@ -2113,7 +2167,7 @@ function Show-SiloDialog([string]$title, [string]$text, $items, [string]$yes, [s
 function Confirm-Action([string]$title, [string]$text, $items, [string]$yes, [bool]$danger = $false, [string]$no = 'Cancel', [string]$note = '') {
   try { return [bool](Show-SiloDialog $title $text $items $yes $no $danger $note) }
   catch {
-    $all = @($text) + @($items | Select-Object -First 25) + @($note) | Where-Object { $_ }
+    $all = @($text) + @($items | Select-Object -First 25 | ForEach-Object { '- ' + (@($_) -join '  ') }) + @($note) | Where-Object { $_ }
     return ([System.Windows.Forms.MessageBox]::Show(($all -join "`r`n"), $title, 'YesNo', 'Warning', 'Button2') -eq 'Yes')
   }
 }
@@ -2186,10 +2240,7 @@ function Set-Stat($st, [string]$v, [string]$s) { $st.Value.Text = $v; $st.Sub.Te
 $lblHFix = New-Wrap "'Clean safe junk' removes temp files, old update downloads and crash reports after you confirm. It then asks separately before emptying the Recycle Bin. Browsers, cookies and game caches are never touched." ([SiloTheme]::Muted) $fSmall
 $lblHFix.Padding = New-Pad 3 0 0 12
 
-$txtH = New-Object System.Windows.Forms.RichTextBox
-$txtH.ReadOnly = $true; $txtH.BorderStyle = 'None'; $txtH.BackColor = [SiloTheme]::Surface; $txtH.ForeColor = [SiloTheme]::Text
-$txtH.Font = $fBody; $txtH.DetectUrls = $false; $txtH.TabStop = $false; $txtH.ScrollBars = 'Vertical'
-[SiloTheme]::DarkScroll($txtH)
+$txtH = New-TextArea $fBody
 Set-Body $pgH (New-Card $txtH 18) @($statRow, $lblHFix)
 
 function Add-HText([string]$text, [string]$style = 'body') {
@@ -2239,7 +2290,7 @@ $btnRFix = New-Btn 'Remove ticked...' 'danger' 0xE74D
 $btnRRestore = New-Btn 'Restore backup...' 'secondary' 0xE7A7
 $btnROpen = New-Btn 'Open backups folder' 'ghost' 0xE838
 Add-Actions $pgR @($btnRScan, $btnRAll, $btnRFix, $btnRRestore, $btnROpen)
-$lvR = New-Lv @(@('What', 220), @('Kind', 200), @('Missing file', 220), @('Where', 200)) $true 'Press "Scan registry" to look for leftover entries. Scanning changes nothing.' 2
+$lvR = New-Lv @(@('What', 200), @('Kind', 230), @('Missing file', 220), @('Where', 200)) $true 'Press "Scan registry" to look for leftover entries. Scanning changes nothing.' 2
 Set-Body $pgR (New-Card $lvR)
 
 # ---------- 4. Startup ----------
@@ -2255,13 +2306,14 @@ Set-Body $pgS (New-Card $lvS)
 # ---------- 4b. Sleep ----------
 $pgSl = New-Page 'Sleep' "Sleep freezes an app so it uses no CPU until you wake it. It looks frozen meanwhile and keeps its memory unless you also trim it. Eco keeps the app running at low priority. Stop closes it. If you don't need an app, stopping it or turning it off under Startup is better. System and security programs are never listed." 0xE708
 $btnSlSleep = New-Btn 'Sleep' 'primary' 0xE708
-$btnSlWake = New-Btn 'Wake' 'secondary' 0xE706
-$btnSlEco = New-Btn 'Eco mode' 'secondary' 0xEC0A
+$btnSlWake = New-Btn 'Wake' 'secondary'
+$btnSlEco = New-Btn 'Eco mode' 'secondary'
 $btnSlNormal = New-Btn 'Normal mode' 'secondary'
 $btnSlTrim = New-Btn 'Trim memory' 'secondary'
 $btnSlStop = New-Btn 'Stop apps...' 'danger' 0xE71A
 $btnSlWakeAll = New-Btn 'Wake all' 'ghost'
-$btnSlRefresh = New-Btn 'Refresh list' 'ghost' 0xE72C
+$btnSlRefresh = New-Btn 'Refresh list' 'ghost'
+foreach ($b in $btnSlSleep, $btnSlWake, $btnSlEco, $btnSlNormal, $btnSlTrim, $btnSlStop, $btnSlWakeAll, $btnSlRefresh) { $b.FitWidth(64); $b.Width -= Px 8; $b.Margin = New-Pad 0 0 6 8 }
 Add-Actions $pgSl @($btnSlSleep, $btnSlWake, $btnSlEco, $btnSlNormal, $btnSlTrim, $btnSlStop, $btnSlWakeAll, $btnSlRefresh)
 $lblSl = New-PathLabel 'Tick apps in the list. The buttons above act on the ticked apps.'
 $lvSl = New-Lv @(@('App', 220), @('Process', 150), @('Processes', 95, 'r'), @('Memory (MB)', 115, 'r'), @('CPU %', 80, 'r'), @('Status', 120)) $true 'No apps to show.' 0
@@ -2343,20 +2395,21 @@ $pgP.Flow.Controls.Add($btnPStop)
 $optRow = New-Object System.Windows.Forms.Panel
 $optRow.Dock = 'Top'; $optRow.Height = Px 44
 $optFlow = New-Flow; $optFlow.Dock = 'Right'; $optFlow.WrapContents = $false; $optFlow.Padding = New-Pad 0 0 0 0
-$lblMin = New-InfoLabel 'Skip files smaller than (MB)'
-$numMin = New-Object System.Windows.Forms.NumericUpDown
-$numMin.Minimum = 0; $numMin.Maximum = 10000; $numMin.Value = 1
-$numMin.BorderStyle = 'None'; $numMin.BackColor = [SiloTheme]::Raised; $numMin.ForeColor = [SiloTheme]::Text; $numMin.Font = $fBody
-$numMin.AccessibleName = 'Skip files smaller than, in megabytes'
-$minBox = New-Card $numMin 0
-$minBox.BackColor = [SiloTheme]::Raised; $minBox.Padding = New-Pad 10 8 8 4
-$minBox.Size = New-Size 96 34; $minBox.Margin = New-Pad 0 1 0 0
+$lblMin = New-InfoLabel 'Skip files smaller than (MB)'; $lblMin.Margin = New-Pad 4 8 8 0
+$txtMin = New-Object System.Windows.Forms.TextBox
+$txtMin.Text = '1'; $txtMin.MaxLength = 8; $txtMin.TextAlign = 'Right'
+$txtMin.BorderStyle = 'None'; $txtMin.BackColor = [SiloTheme]::Raised; $txtMin.ForeColor = [SiloTheme]::Text; $txtMin.Font = $fBody
+$txtMin.AccessibleName = 'Skip files smaller than, in megabytes'
+$minBox = New-Card $txtMin 0
+$minBox.BackColor = [SiloTheme]::Raised; $minBox.Padding = New-Pad 10 8 10 4
+$minBox.Size = New-Size 84 34; $minBox.Margin = New-Pad 0 1 0 0
 $optFlow.Controls.Add($lblMin); $optFlow.Controls.Add($minBox)
 $script:dupFolder = [Environment]::GetFolderPath('MyDocuments')
 $lblPath = New-PathLabel ('Folder: ' + $script:dupFolder)
-$lblPath.TextAlign = 'MiddleLeft'; $lblPath.Padding = New-Pad 2 0 8 8
+$lblPath.TextAlign = 'MiddleLeft'; $lblPath.Padding = New-Pad 3 0 8 8
 Add-Docked $optRow $lblPath @($optFlow)
 $lvP = New-Lv @(@('Set', 90), @('Size', 100, 'r'), @('Modified', 150), @('File', 300)) $true 'Choose a folder and press "Find duplicates".'
+$lvP.BandByFirstColumn = $true
 Set-Body $pgP (New-Card $lvP) @($optRow)
 
 # ---------- 8. Schedule ----------
@@ -2367,7 +2420,7 @@ $lblSchState = New-InfoLabel ''
 Add-Actions $pgSch @($btnSchSave, $btnSchLog, $lblSchState)
 
 $schCard = New-Card $null 18
-$schCard.Dock = 'Top'; $schCard.Height = Px 196
+$schCard.Dock = 'Top'; $schCard.Height = Px 176
 function New-Check([string]$text) {
   $c = New-Object SiloCheck
   $c.Font = $fBody; $c.Text = $text; $c.AutoSize = $true; $c.Margin = New-Pad 0 0 0 10
@@ -2438,6 +2491,12 @@ foreach ($p in $script:pages) {
   $navHost.Controls.Add($n)
   $pageHost.Controls.Add($p.Page)
 }
+function Set-NavSize {
+  $h = $(if ($form.Height -lt (Px 740)) { Px 30 } else { Px 34 })
+  foreach ($p in $script:pages) { if ($p.Nav.Height -ne $h) { $p.Nav.Height = $h } }
+}
+$form.Add_Resize({ Set-NavSize })
+Set-NavSize
 Show-Page $pgH
 
 # ====================================================================
@@ -2447,22 +2506,29 @@ Show-Page $pgH
 # Asks before cleaning. Lists every category with its size and marks the ones that will be skipped.
 # Returns the categories the user agreed to clean (empty when cancelled).
 function Confirm-Clean($list2, [string]$title) {
-  $go = @(); $rows = @(); [int64]$tot = 0; $i = 0
+  $go = @(); $rows = @(); $skips = @(); $reasons = @(); [int64]$tot = 0; $i = 0
   $script:cleanCancelled = $false
   $list2 = @($list2)
   foreach ($c in $list2) {
     Set-Progress $i $list2.Count ('Measuring ' + $c.Name + '...')
     $i++
     $why = Get-SkipReason $c
-    if ($why) { $rows += ('Skip:  ' + $c.Name + ' (' + $why.TrimEnd('.') + ')'); continue }
+    if ($why) {
+      $short = 'Skipped'
+      if ($why -like 'needs admin*') { $short = 'Needs admin' } elseif ($why -like '*browser is open*') { $short = 'Browser open' } elseif ($c.Special -eq 'wu') { $short = 'Update busy' }
+      $skips += , @(('Skipped: ' + ($c.Name -replace '^\[Privacy\] ', '')), $short)
+      $reasons += ('{0}: {1}' -f $c.Name, $why)
+      continue
+    }
     [int64]$s = Get-CatSize $c
     $tot += $s; $go += $c
-    if ($c.Special -eq 'clipboard') { $rows += ('Clear:  ' + $c.Name) }
-    else { $rows += ('{0}   {1}' -f (Fmt $s), $c.Name) }
+    $nm = $c.Name -replace '^\[Privacy\] ', ''
+    if ($c.Special -eq 'clipboard') { $rows += , @($nm, 'Will be cleared') }
+    else { $rows += , @($nm, (Fmt $s)) }
   }
   Set-Progress 0 0 'Waiting for your confirmation...'
   if ($go.Count -eq 0) {
-    [void](Show-SiloDialog 'Nothing can be cleaned right now' 'Every item you picked would be skipped:' $rows 'OK' '' $false)
+    [void](Show-SiloDialog 'Nothing can be cleaned right now' 'Every item you picked would be skipped:' $reasons 'OK' '' $false)
     Set-Status 'Nothing was cleaned.'
     return
   }
@@ -2471,7 +2537,7 @@ function Confirm-Clean($list2, [string]$title) {
   if (@($go | Where-Object { $_.Special -eq 'recycle' }).Count -gt 0) { $note += ' Emptying the Recycle Bin also removes anything the Duplicate Finder sent there.' }
   $msg = 'Silo Cleaner will remove the following (about {0} in total):' -f (Fmt $tot)
   if ($title -eq 'Clean safe junk?') { $msg += "`r`nBrowsers, cookies and game caches are not touched." }
-  if (Confirm-Action $title $msg $rows 'Delete permanently' $true 'Cancel' $note) { return $go }
+  if (Confirm-Action $title $msg @($rows + $skips) 'Delete permanently' $true 'Cancel' $note) { return $go }
   $script:cleanCancelled = $true
   Set-Status 'Cancelled. Nothing was cleaned.'
 }
@@ -2527,7 +2593,8 @@ $btnHCheck.Add_Click({ Run-Busy {
   foreach ($ln in $j.Lines) { Add-HText $ln 'item' }
   Add-HText ''
   Add-HText 'Recycle Bin' 'head'
-  Add-HText ('About {0}. Emptying it permanently deletes those files. You are asked separately and can skip it.' -f (Fmt $j.BinTotal))
+  if ($j.BinTotal -gt 0) { Add-HText ('About {0}. Emptying it permanently deletes those files. You are asked separately and can skip it.' -f (Fmt $j.BinTotal)) }
+  else { Add-HText 'The Recycle Bin is empty.' }
   Add-HText ''
   Add-HText 'Startup' 'head'
   Add-HText ('{0} programs are set up to start with Windows ({1} turned on).' -f $si.Count, $on)
@@ -2570,7 +2637,7 @@ $btnHFix.Add_Click({ Run-Busy {
   [int64]$binSize = 0
   if ($binCat) { $binSize = Get-CatSize $binCat }
   if ($binCat -and $binSize -gt 0) {
-    $doBin = Confirm-Action 'Also empty the Recycle Bin?' 'This step is optional.' @(('Everything in the Recycle Bin (about {0})' -f (Fmt $binSize))) 'Empty Recycle Bin' $true 'Keep Recycle Bin' "This permanently deletes everything in the Recycle Bin, including files the Duplicate Finder sent there. It can't be undone."
+    $doBin = Confirm-Action 'Also empty the Recycle Bin?' 'This step is optional.' @(, @('Everything in the Recycle Bin', (Fmt $binSize))) 'Empty Recycle Bin' $true 'Keep Recycle Bin' "This permanently deletes everything in the Recycle Bin, including files the Duplicate Finder sent there. It can't be undone."
     if ($doBin) { $toClean += $binCat }
   }
   if ($toClean.Count -eq 0) {
@@ -2821,7 +2888,7 @@ $btnSlTrim.Add_Click({ Run-Busy {
 } })
 $btnSlStop.Add_Click({ Run-Busy {
   $gs = @(Get-TickedSleep); if ($gs.Count -eq 0) { return }
-  $names = @($gs | ForEach-Object { '{0}  ({1})' -f $_.Name, $_.Proc })
+  $names = @($gs | ForEach-Object { , @([string]$_.Name, [string]$_.Proc) })
   if (-not (Confirm-Action 'Stop these apps?' 'These apps will be asked to close:' $names 'Stop apps' $true 'Cancel' "Anything you haven't saved in them can be lost.")) { Say 'Stop: cancelled.'; return }
   foreach ($g in $gs) {
     if (-not (Confirm-Risky $g 'Stopping it')) { Say ("Stop: skipped '" + $g.Name + "'."); continue }
@@ -2877,7 +2944,7 @@ $btnUGo.Add_Click({ Run-Busy {
   if (-not (Get-WingetPath)) { Tell 'winget isn''t installed on this PC.' 'winget not found'; return }
   $sel = @(); foreach ($it in $lvU.CheckedItems) { $sel += $it }
   if ($sel.Count -eq 0) { Tell 'Tick at least one app in the list first.' 'Nothing ticked'; return }
-  $names = @($sel | ForEach-Object { '{0}   {1} -> {2}' -f $_.Tag.Name, $_.Tag.Version, $_.Tag.Available })
+  $names = @($sel | ForEach-Object { '{0}:  {1}  {2}  {3}' -f $_.Tag.Name, $_.Tag.Version, [char]0x2192, $_.Tag.Available })
   if (-not (Confirm-Action 'Install these updates?' 'winget will download and install:' $names 'Install updates' $false 'Cancel' 'Close these apps first if they are open.')) { return }
   $allLines = New-Object System.Collections.ArrayList
   $exits = New-Object System.Collections.ArrayList
@@ -3042,7 +3109,9 @@ $btnPGo.Add_Click({ Run-Busy {
   if (-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)) { Tell "That folder can't be found. Choose another one." 'Folder not found'; return }
   if (Test-ProtectedFolder $root) { Tell 'That folder belongs to Windows or your programs. Pick one of your own folders (Documents, Pictures, Downloads...).' 'Protected folder'; return }
   if (-not (Test-HasRecycleBin $root)) { Tell "This location has no Recycle Bin, so removed files couldn't be restored. Pick a folder on one of this PC's internal drives." 'No Recycle Bin here'; return }
-  [int64]$minBytes = [int64]([decimal]$numMin.Value * 1MB)
+  [double]$mb = 0
+  if (-not [double]::TryParse($txtMin.Text.Trim(), [ref]$mb) -or $mb -lt 0 -or $mb -gt 10000 -or [double]::IsNaN($mb)) { Tell 'Enter a size between 0 and 10000 MB.' 'Check the minimum size'; return }
+  [int64]$minBytes = [int64]($mb * 1MB)
   $lvP.Items.Clear(); $script:dupInfo = @{}
   $script:cancelScan = $false; $btnPStop.Enabled = $true
   try {
