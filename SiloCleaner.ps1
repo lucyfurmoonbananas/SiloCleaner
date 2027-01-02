@@ -43,6 +43,7 @@ function Say($t) {
   if ($script:logBox) {
     if ($script:logBox.IsDisposed) { return }
     $script:logBox.AppendText([string]$t + "`r`n")
+    [SiloTheme]::ScrollToEnd($script:logBox)
     Set-Status ([string]$t)
     [System.Windows.Forms.Application]::DoEvents()
   } elseif ($Auto) {
@@ -1537,6 +1538,18 @@ public static class SiloTheme {
   }
   static void ApplyDark(Control c) { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } }
 
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+  // RichTextBox.ScrollToCaret is unreliable for read-only boxes that don't have focus.
+  public static void ScrollToEnd(RichTextBox t) {
+    if (t.IsDisposed || !t.IsHandleCreated) return;
+    t.Select(t.TextLength, 0);
+    SendMessage(t.Handle, 0x0115, (IntPtr)7, IntPtr.Zero);   // WM_VSCROLL, SB_BOTTOM
+  }
+  public static void ScrollToEndLater(Control host, RichTextBox t) {
+    if (host.IsDisposed || !host.IsHandleCreated) return;
+    host.BeginInvoke((MethodInvoker)delegate { ScrollToEnd(t); });
+  }
+
   [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
   public static void DrawLogo(Graphics g, Rectangle r) {
     g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -2076,11 +2089,18 @@ $script:logOpenH = Px 156; $script:logShutH = Px 46
 $footer.Height = $script:logOpenH
 function Set-LogOpen([bool]$open) {
   $script:logOpen = $open; $logCard.Visible = $open
-  if ($open) { $footer.Height = $script:logOpenH; $btnLog.Text = 'Hide activity'; $log.SelectionStart = $log.TextLength; $log.ScrollToCaret() }
+  if ($open) { $footer.Height = $script:logOpenH; $btnLog.Text = 'Hide activity'; [SiloTheme]::ScrollToEnd($log) }
   else { $footer.Height = $script:logShutH; $btnLog.Text = 'Show activity' }
 }
-$btnLog.Add_Click({ Set-LogOpen (-not $script:logOpen) })
+$script:logChosen = $false
+$btnLog.Add_Click({ $script:logChosen = $true; Set-LogOpen (-not $script:logOpen) })
 Set-LogOpen ($form.Height -ge (Px 740))
+# On short windows the log folds away by itself, until the user picks one.
+$form.Add_Resize({
+  if ($script:logChosen -or $form.WindowState -eq 'Minimized') { return }
+  $want = $form.Height -ge (Px 740)
+  if ($want -ne $script:logOpen) { Set-LogOpen $want }
+})
 Add-Docked $content $pageHost @($footer)
 $script:logBox = $log
 
@@ -2321,7 +2341,7 @@ $btnSlRefresh = New-Btn 'Refresh list' 'ghost'
 foreach ($b in $btnSlSleep, $btnSlWake, $btnSlEco, $btnSlNormal, $btnSlTrim, $btnSlStop, $btnSlWakeAll, $btnSlRefresh) { $b.FitWidth(64); $b.Width -= Px 8; $b.Margin = New-Pad 0 0 6 8 }
 Add-Actions $pgSl @($btnSlSleep, $btnSlWake, $btnSlEco, $btnSlNormal, $btnSlTrim, $btnSlStop, $btnSlWakeAll, $btnSlRefresh)
 $lblSl = New-PathLabel 'Tick apps in the list. The buttons above act on the ticked apps.'
-$lvSl = New-Lv @(@('App', 220), @('Process', 150), @('Processes', 95, 'r'), @('Memory (MB)', 115, 'r'), @('CPU %', 80, 'r'), @('Status', 120)) $true 'No apps to show.' 0
+$lvSl = New-Lv @(@('App', 220), @('Process', 150), @('Count', 80, 'r'), @('Memory MB', 110, 'r'), @('CPU %', 80, 'r'), @('Status', 120)) $true 'No apps to show.' 0
 Set-Body $pgSl (New-Card $lvSl) @($lblSl)
 
 # ---------- 5. Software Updater ----------
@@ -2659,7 +2679,7 @@ $btnHFix.Add_Click({ Run-Busy {
   Add-HText ''
   Add-HText ('Cleaned. Freed about ' + (Fmt $freed) + '.') 'strong'
   Add-HText 'Press "Check my PC" to look again.'
-  $txtH.SelectionStart = $txtH.TextLength; $txtH.ScrollToCaret()
+  [SiloTheme]::ScrollToEnd($txtH)
   Set-Stat $stJunk (Fmt $freed) 'Freed just now'
   if ($toClean | Where-Object { $_.Special -eq 'recycle' }) { Set-Stat $stBin (Fmt (Get-CatSize $binCat)) 'After emptying' }
   Set-Enabled $btnHFix $false
@@ -2687,7 +2707,8 @@ $btnHShortcut.Add_Click({ Run-Busy {
 # ---- Custom Clean ----
 function Get-PickedCats { foreach ($it in $list.Items) { if ($it.Checked) { [int]$it.Tag } } }
 function Update-CleanTotal {
-  $picked = @(Get-PickedCats)
+  # Leave out items that would be skipped anyway.
+  $picked = @(Get-PickedCats | Where-Object { -not $cats[$_].Blocked -and ($isAdmin -or -not $cats[$_].Admin) })
   if ($script:catSizes.Count -eq 0) { $lblCTotal.Text = ('{0} ticked' -f $picked.Count); return }
   [int64]$sel = 0; [int64]$all = 0
   foreach ($k in $script:catSizes.Keys) { $all += $script:catSizes[$k] }
@@ -3236,11 +3257,7 @@ $btnPDel.Add_Click({ Run-Busy {
 } 'Checking duplicates...' })
 
 # ---- Schedule ----
-function Show-LogEnd {
-  if (-not $pgSch.Page.Visible) { return }
-  $txtSchLog.SelectionStart = 0; $txtSchLog.ScrollToCaret()
-  $txtSchLog.SelectionStart = $txtSchLog.TextLength; $txtSchLog.ScrollToCaret()
-}
+function Show-LogEnd { if ($pgSch.Page.Visible) { [SiloTheme]::ScrollToEndLater($form, $txtSchLog) } }
 $pgSch.Page.Add_VisibleChanged({ Show-LogEnd })
 function Refresh-ScheduleLog {
   if (Test-Path -LiteralPath $AutoLog) {
