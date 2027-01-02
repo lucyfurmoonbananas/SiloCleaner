@@ -1,8 +1,8 @@
 # Silo Cleaner
 
-A free Windows cleanup tool with simple tabs, like a lighter CCleaner. Made by Silo Grok Bot.
+A free Windows cleanup tool with a simple sidebar of pages, like a lighter CCleaner. Made by Silo Grok Bot.
 
-It can clear junk files, clean leftover registry entries, manage startup programs, put apps to sleep, check for app updates, show driver versions, uninstall programs, and look at disk use and duplicate files.
+Nothing is deleted until you confirm, and every confirmation lists what will be removed. Silo Cleaner can clear junk files, clean leftover registry entries, manage startup programs, put apps to sleep, check for app updates, show driver versions, uninstall programs, and look at disk use and duplicate files.
 
 ## Use at your own risk, back up first
 
@@ -24,7 +24,7 @@ Before you clean or fix anything:
 
 1. Unzip the download into its own folder.
 2. Double-click `Silo Cleaner.bat`.
-3. Windows will ask once whether to let it run as administrator. Choose Yes so every cleanup option can work. If you say No, some items marked "needs admin" will be skipped.
+3. Windows will ask once whether to let it run as administrator. Choose Yes so every cleanup option can work. If you say No, Silo Cleaner still opens, but items marked "Needs admin" will be skipped.
 
 The `.bat` file starts PowerShell with `-ExecutionPolicy Bypass`. That is normal for a tool like this: it only lets this script run, and does not permanently change your PC's PowerShell policy. Windows often blocks downloaded scripts until you do this.
 
@@ -40,26 +40,28 @@ To open Silo Cleaner from the desktop:
 
 The shortcut is created on this PC, for this folder. It is not a pre-made shortcut from someone else's computer. It works with Windows 10 and 11, Windows PowerShell 5.1, desktops redirected to OneDrive, and folder paths that contain spaces or characters such as `'`, `[`, `]`, or `&`.
 
-If you move the Silo Cleaner folder later, run `Create Desktop Shortcut.bat` again. You can also use the **Desktop shortcut** button on the Health Check tab.
+If you move the Silo Cleaner folder later, run `Create Desktop Shortcut.bat` again. You can also use the **Create desktop shortcut** button on the Health Check page.
 
-## What each tab does
+## What each page does
 
-- **Health Check** — Looks at junk files, startup programs, and app updates. "Fix safe items" cleans temp files, old Windows Update downloads, and crash reports. It does not touch browsers, cookies, or game caches. After that, it asks whether to empty the Recycle Bin. Emptying the bin permanently deletes those files, so the warning starts on No and you can skip it.
-- **Custom Clean** — Tick what you want gone, press Scan to see sizes, then Clean. Privacy items (cookies, history, recent files, clipboard) start unticked. Cleaning cookies logs you out of websites. An open browser is skipped.
+Pick a page from the sidebar on the left. The bar at the bottom shows what Silo Cleaner is doing, with a progress bar and an activity log you can hide.
+
+- **Health Check** — Looks at junk files, startup programs, and app updates. "Clean safe junk..." shows the temp files, old Windows Update downloads, and crash reports it will remove, with their sizes. It does not touch browsers, cookies, or game caches. After that, it asks separately whether to empty the Recycle Bin. Emptying the bin permanently deletes those files, so that question starts on "Keep Recycle Bin".
+- **Custom Clean** — Tick what you want gone, press "Scan sizes" to see sizes, then "Clean ticked...". The confirmation lists each item and its size, and marks anything that will be skipped. Privacy items (cookies, history, recent files, clipboard) start unticked. Cleaning cookies logs you out of websites. An open browser is skipped. If your Windows TEMP setting points at a folder that holds personal or system files, Silo Cleaner leaves that folder alone.
 - **Registry** — Looks only for leftovers that point to programs that are already gone (old uninstall entries, startup entries, and old name or compatibility caches). Nothing is ticked until you tick it.
 - **Startup** — Programs that start with Windows. You can turn ones off; this is reversible and does not delete them.
-- **Sleep** — Sleep freezes an app so it uses no CPU until you wake it. Eco uses Windows Efficiency mode (the app keeps running at low priority). Stop closes the app. System and security programs are never listed.
+- **Sleep** — Tick apps, then choose an action. Sleep freezes an app so it uses no CPU until you wake it. Eco uses Windows Efficiency mode (the app keeps running at low priority). Trim memory asks Windows to page out idle memory. Stop closes the app. System and security programs are never listed.
 - **Software Updater** — Checks for app updates with Windows' built-in winget. Steam games are left out; Steam updates those itself.
 - **Drivers** — Look-only. Shows driver versions. Silo Cleaner never installs drivers. You can open the vendor's app or Windows Update and install from there.
 - **Tools**
   - **Uninstaller** — Lists installed programs and opens the program's own uninstaller after you confirm.
   - **Disk Analyzer** — Shows what is using space. Read-only; nothing is deleted here.
-  - **Duplicate Finder** — Finds exact file copies. Deleting sends files to the Recycle Bin, and at least one copy in each set always stays.
-- **Schedule** — Optional automatic cleanup of safe junk (temp files, old Windows Update downloads, crash reports). You can also tick "Also empty the Recycle Bin" to have it empty the bin on the same schedule; this is off by default and can't be undone. Existing scheduled tasks keep their current Recycle Bin choice until you save the schedule again. If emptying the bin is on, duplicates you delete with the Duplicate Finder can only be restored until the next scheduled clean. The scheduled copy lives in a locked folder under ProgramData that normal users cannot edit.
+  - **Duplicate Finder** — Finds exact file copies. Removing sends files to the Recycle Bin, and at least one copy in each set always stays. Windows, Program Files, ProgramData, and AppData folders are skipped, and only drives that have a Recycle Bin can be searched. Files that changed since the scan are left alone.
+- **Schedule** — Optional automatic cleanup of safe junk (temp files, old Windows Update downloads, crash reports). You can also tick "Also empty the Recycle Bin every time" to have it empty the bin on the same schedule; this is off by default and can't be undone. Existing scheduled tasks keep their current Recycle Bin choice until you save the schedule again. If emptying the bin is on, duplicates you delete with the Duplicate Finder can only be restored until the next scheduled clean. The scheduled copy lives in a locked folder under ProgramData that only administrators can edit.
 
 ## Registry backups and how to restore them
 
-Before the Registry tab removes anything, each key is saved as a `.reg` backup here:
+Before the Registry page removes anything, each key is saved as a `.reg` backup here:
 
 `%LOCALAPPDATA%\SiloCleaner\RegistryBackups`
 
@@ -67,9 +69,13 @@ To undo a change, open that folder and double-click the `.reg` file for the back
 
 ## Driver checks are tuned for AMD GPUs
 
-The Drivers tab is written around AMD PCs. It lists graphics drivers plus AMD chipset drivers, and the button opens AMD Software: Adrenalin Edition (or AMD's driver download page if that app is not installed). NVIDIA or Intel driver tools are not offered.
+The Drivers page is written around AMD PCs. It lists graphics drivers plus AMD chipset drivers, and the button opens AMD Software: Adrenalin Edition (or AMD's driver download page if that app is not installed). NVIDIA or Intel driver tools are not offered.
 
 The optional "Game shader caches" cleanup also targets AMD cache folders (plus the shared Direct3D shader cache). NVIDIA or Intel shader caches are not listed.
+
+## Self test
+
+`powershell -ExecutionPolicy Bypass -File .\SiloCleaner.ps1 -TestScan` runs a read-only check, prints what it finds, and confirms the window can be built.
 
 ## Windows may warn you because the script is unsigned
 

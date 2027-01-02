@@ -75,9 +75,12 @@ try {
   if (-not (Test-Path -LiteralPath $powershell)) {
     throw "Windows PowerShell was not found at:`r`n$powershell"
   }
+  # 'Sysnative' only exists for 32-bit processes, so the saved shortcut must say System32.
+  $savedDir = Join-Path (Split-Path -Parent $systemDir) 'System32'
+  $powershell = Join-Path $savedDir 'WindowsPowerShell\v1.0\powershell.exe'
 
-  $iconExe = Join-Path $systemDir 'cleanmgr.exe'
-  if (-not (Test-Path -LiteralPath $iconExe)) { $iconExe = $powershell }
+  $iconExe = Join-Path $savedDir 'cleanmgr.exe'
+  if (-not (Test-Path -LiteralPath (Join-Path $systemDir 'cleanmgr.exe'))) { $iconExe = $powershell }
 
   $desktop = Get-DesktopDirectory
   $lnkPath = Join-Path $desktop 'Silo Cleaner.lnk'
@@ -96,7 +99,7 @@ try {
 
   $check = $shell.CreateShortcut($lnkPath)
   if ($check.TargetPath -ne $powershell) { throw 'The shortcut target did not save correctly.' }
-  if ($check.WorkingDirectory -ne $appDir) { throw 'The shortcut working folder did not save correctly.' }
+  if ($check.WorkingDirectory.TrimEnd('\') -ne $appDir.TrimEnd('\')) { throw 'The shortcut working folder did not save correctly.' }
   $wantArgs = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $scriptPath + '"'
   if ($check.Arguments -ne $wantArgs) { throw 'The shortcut arguments did not save correctly.' }
   if (-not (Test-ShortcutRunAsAdministrator $lnkPath)) { throw 'The shortcut was created, but the Run as administrator flag could not be set.' }
